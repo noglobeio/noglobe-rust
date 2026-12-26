@@ -122,6 +122,25 @@ pub struct Bucket {
     pub objects: i64,
     pub bytes: i64,
     pub has_policy: bool,
+    /// Readable without an account: everything, or something in it. One of all, some, 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public: Option<String>,
+}
+
+/// Part of an answer or a request.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Link {
+    pub id: String,
+    pub key: String,
+    pub by: String,
+    /// Unix seconds
+    pub created_at: i64,
+    /// Unix seconds
+    pub expires_at: i64,
+    pub download: bool,
+    /// Path and query of the link, for its creator and root
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
 }
 
 /// Part of an answer or a request.
@@ -497,6 +516,33 @@ pub struct ListDeletedObjectsResultEntry {
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GetSharingResult {
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    pub public: Vec<GetSharingResultPublic>,
+    pub links: Vec<Link>,
+    pub can_publish_all: bool,
+}
+
+/// Part of an answer or a request.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GetSharingResultPublic {
+    pub path: String,
+    pub address: String,
+    pub by: String,
+    /// Unix seconds
+    pub at: i64,
+}
+
+/// Part of an answer or a request.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SetPublicResult {
+    pub address: String,
+}
+
+/// Part of an answer or a request.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PutObjectResult {
     pub etag: String,
 }
@@ -743,6 +789,36 @@ pub struct ListObjectsRequest {
     pub prefix: Option<String>,
     #[serde(skip)]
     pub after: Option<String>,
+}
+
+/// Arguments of [`Client::get_sharing`].
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct GetSharingRequest {
+    #[serde(skip)]
+    pub key: Option<String>,
+}
+
+/// Arguments of [`Client::set_public`].
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SetPublicRequest {
+    /// Object key, folder with a / at the end, or empty for the bucket
+    pub path: String,
+    pub public: bool,
+}
+
+/// Arguments of [`Client::create_link`].
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct CreateLinkRequest {
+    pub key: String,
+    pub seconds: i64,
+    pub download: bool,
+}
+
+/// Arguments of [`Client::end_link`].
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct EndLinkRequest {
+    #[serde(skip)]
+    pub id: String,
 }
 
 /// Arguments of [`Client::get_object_details`].
@@ -1155,6 +1231,26 @@ impl Client {
     /// List one folder level.
     pub async fn list_objects(&self, bucket: &str, req: &ListObjectsRequest) -> Result<serde_json::Value, Error> {
         self.call(Method::GET, &path("/buckets/{bucket}/objects", &[bucket]), &[("prefix", req.prefix.as_ref().map(ToString::to_string)), ("after", req.after.as_ref().map(ToString::to_string))], None::<&()>).await
+    }
+
+    /// What people without an account can read.
+    pub async fn get_sharing(&self, bucket: &str, req: &GetSharingRequest) -> Result<GetSharingResult, Error> {
+        self.call(Method::GET, &path("/buckets/{bucket}/sharing", &[bucket]), &[("key", req.key.as_ref().map(ToString::to_string))], None::<&()>).await
+    }
+
+    /// Make an object, a folder or the bucket public or private.
+    pub async fn set_public(&self, bucket: &str, req: &SetPublicRequest) -> Result<SetPublicResult, Error> {
+        self.call(Method::PUT, &path("/buckets/{bucket}/sharing/public", &[bucket]), &[], Some(req)).await
+    }
+
+    /// Create a link to an object.
+    pub async fn create_link(&self, bucket: &str, req: &CreateLinkRequest) -> Result<Link, Error> {
+        self.call(Method::POST, &path("/buckets/{bucket}/sharing/links", &[bucket]), &[], Some(req)).await
+    }
+
+    /// End a link.
+    pub async fn end_link(&self, bucket: &str, req: &EndLinkRequest) -> Result<(), Error> {
+        self.call_empty(Method::DELETE, &path("/buckets/{bucket}/sharing/links", &[bucket]), &[("id", Some(req.id.to_string()))], None::<&()>).await
     }
 
     /// Details of an object.
