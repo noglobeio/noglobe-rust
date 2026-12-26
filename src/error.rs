@@ -35,9 +35,10 @@ pub enum Error {
         /// Finds the request in the server's log. Empty if there is none.
         request_id: String,
     },
-    /// The server could not be reached, or the connection broke.
-    #[error("the connection failed: {0}")]
-    Connection(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// The server could not be reached, or the connection broke. The text has
+    /// the whole reason, down to the certificate or the operating system.
+    #[error("the connection failed: {}", with_causes(&**.0))]
+    Connection(Box<dyn std::error::Error + Send + Sync>),
     /// An argument is wrong. Nothing was stored.
     #[error("{0}")]
     Argument(String),
@@ -47,6 +48,17 @@ pub enum Error {
     /// The answer is not one of noglobe. Is the address right?
     #[error("unexpected answer: {0}")]
     Answer(String),
+}
+
+/// `reqwest` says what it did, and only its sources say why that failed.
+fn with_causes(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        text = format!("{text}: {error}");
+        cause = error.source();
+    }
+    text
 }
 
 impl Error {

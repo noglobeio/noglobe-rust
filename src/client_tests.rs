@@ -327,6 +327,19 @@ async fn repeats_what_does_no_harm() {
 }
 
 #[tokio::test]
+async fn a_failed_connection_says_why() {
+    let client = Client::new("http://127.0.0.1:1", "a", "s").unwrap();
+    let options = UploadOptions::default().overwrite(false);
+    let text = client
+        .upload("b1b", "k", "x", options)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(text.starts_with("the connection failed: "), "{text}");
+    assert_eq!(text.matches("tcp connect error").count(), 1, "{text}");
+}
+
+#[tokio::test]
 async fn redirects_are_refusals() {
     let (client, _server) = fake(&[MOVED]).await;
     assert_eq!(

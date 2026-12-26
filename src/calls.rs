@@ -618,7 +618,7 @@ pub struct SetBucketEncryptionRequest {
 /// Arguments of [`Admin::set_bucket_object_lock`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SetBucketObjectLockRequest {
-    pub default: SetBucketObjectLockDefault,
+    pub default: Option<SetBucketObjectLockDefault>,
 }
 
 /// Arguments of [`Admin::set_bucket_lifecycle`].

@@ -402,8 +402,9 @@ impl Client {
             .link(self.public(), &Method::GET, &path, lifetime, query, now))
     }
 
-    /// A link that takes one `PUT` with the content, for example from a
-    /// browser. It ends after 1 second to 7 days.
+    /// A link that takes a `PUT` with the content, for example from a
+    /// browser. It ends after 1 second to 7 days; until then every `PUT`
+    /// replaces the file.
     pub fn create_upload_link(
         &self,
         bucket: &str,
