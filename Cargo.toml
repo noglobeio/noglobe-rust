@@ -1,0 +1,21 @@
+[package]
+name = "noglobe-client"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Client for the management API of noglobe, a self-hosted object store"
+repository = "https://github.com/noglobeio/noglobe-rust"
+publish = false
+
+[dependencies]
+hmac = "0.12"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[workspace]
