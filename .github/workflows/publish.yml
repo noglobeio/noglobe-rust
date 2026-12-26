@@ -1,27 +1,59 @@
-# A release such as v0.4.1 goes to crates.io. There is no secret:
-# the registry trusts this workflow of this repository (Trusted Publishing).
+# Every merge into main: if the version is higher than the last one, it goes to
+# crates.io and gets a tag and a release. There is no secret: the registry trusts this
+# workflow of this repository (Trusted Publishing).
+# In a pull request only the version is checked: changed code needs a new one.
 name: Publish
 on:
-  release:
-    types: [published]
+  push: { branches: [main] }
+  pull_request:
   workflow_dispatch:
 permissions: { contents: read }
+concurrency: { group: "publish-${{ github.ref }}", cancel-in-progress: false }
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - id: version
+        run: bash .github/version.sh "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" src
   publish:
+    needs: version
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - name: The tag must match the version
-        if: github.event_name == 'release'
-        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-      - run: cargo publish --dry-run
-      - uses: rust-lang/crates-io-auth-action@v1
+      # Only if an earlier run stopped between publishing and the tag.
+      - id: registry
+        run: if curl -fsSL -A noglobe-ci -o /dev/null "https://crates.io/api/v1/crates/noglobe-client/$VERSION"; then echo there=true; else echo there=false; fi >> "$GITHUB_OUTPUT"
+      - if: steps.registry.outputs.there != 'true'
+        run: cargo publish --dry-run
+      - if: steps.registry.outputs.there != 'true'
+        uses: rust-lang/crates-io-auth-action@v1
         id: auth
-      - run: cargo publish --no-verify
+      - if: steps.registry.outputs.there != 'true'
+        run: cargo publish --no-verify
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+  release:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
