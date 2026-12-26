@@ -1,6 +1,6 @@
 name: Test
 on:
-  push: { branches: [main] }
+  push: { branches: [main, develop] }
   pull_request:
 permissions: { contents: read }
 jobs:
@@ -8,6 +8,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - run: cargo clippy --all-targets -- -D warnings && cargo test
