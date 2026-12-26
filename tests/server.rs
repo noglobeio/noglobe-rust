@@ -37,6 +37,19 @@ async fn server() -> Result<(), Error> {
     let v = c.list_object_versions("rust-test", &ListObjectVersionsRequest { key: key.clone() }).await?;
     assert_eq!((v.versions.len(), v.versions[1].size), (2, Some(3)));
 
+    let large = || "large".to_string();
+    let id = c.begin_upload("rust-test", &BeginUploadRequest { key: large(), ..Default::default() }).await?.id;
+    let pieces = [vec![1u8; 5 << 20], vec![2; 100]];
+    let mut parts = vec![];
+    for (part, p) in (1..).zip(&pieces) {
+        let req = UploadPartRequest { key: large(), id: id.clone(), part };
+        let etag = c.upload_part("rust-test", &req, p.clone()).await?.etag;
+        parts.push(CompleteUploadPart { part, etag });
+    }
+    c.complete_upload("rust-test", &CompleteUploadRequest { key: large(), id, parts, ..Default::default() }).await?;
+    let o = c.get_object("rust-test", &GetObjectRequest { key: large(), ..Default::default() }).await?;
+    assert!(o.bytes().await? == pieces.concat());
+
     c.create_user(&CreateUserRequest { name: "robot".into(), ..Default::default() }).await?;
     let k = c.create_key("root", &CreateKeyRequest { description: Some("rust".into()), ..Default::default() }).await?;
     assert!(!c.s3_settings(&k, "us-east-1").secret_access_key.is_empty());
@@ -45,6 +58,14 @@ async fn server() -> Result<(), Error> {
     let rule = LifecycleRule { id: "r".into(), enabled: true, expire_days: Some(3), ..Default::default() };
     c.put_bucket_lifecycle("rust-test", &PutBucketLifecycleRequest { rules: vec![rule] }).await?;
     assert_eq!(c.get_bucket_lifecycle("rust-test").await?.rules[0].expire_days, Some(3));
+    let t = CreateTargetRequest { name: "hook".into(), kind: "webhook".into(), url: "http://127.0.0.1:9/".into(), ..Default::default() };
+    c.create_target(&t).await?;
+    let rule = NotificationRule { id: "n".into(), target: "hook".into(), events: vec!["s3:ObjectCreated:*".into()], ..Default::default() };
+    c.put_bucket_notifications("rust-test", &PutBucketNotificationsRequest { rules: vec![rule] }).await?;
+    let rules = c.get_bucket_notifications("rust-test").await?.rules;
+    assert_eq!(rules[0].queue.as_ref().map(|q| q.waiting), Some(0));
+    c.put_bucket_notifications("rust-test", &PutBucketNotificationsRequest { rules }).await?;
+    assert_eq!(c.list_targets().await?.targets[0].buckets, ["rust-test"]);
     c.logout().await?;
     assert!(c.list_buckets().await.is_err());
     let code = SecondFactor::RecoveryCode(done.recovery_codes[0].clone());

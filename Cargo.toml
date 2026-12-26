@@ -1,9 +1,13 @@
 [package]
 name = "noglobe-client"
-version = "0.2.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Client for the management API of noglobe, a self-hosted object store"
+license = "Apache-2.0"
+homepage = "https://noglobe.io"
+keywords = ["noglobe", "s3", "object-storage", "self-hosted", "minio-alternative"]
+categories = ["api-bindings", "asynchronous"]
 repository = "https://github.com/noglobeio/noglobe-rust"
 publish = false
 
