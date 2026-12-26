@@ -1,9 +1,9 @@
 [package]
 name = "noglobe-client"
-version = "0.4.0"
-edition = "2021"
+version = "0.5.0"
+edition = "2024"
 rust-version = "1.85"
-description = "Client for the management API of noglobe, a self-hosted object store"
+description = "Store files, send links that expire and administer noglobe object storage"
 license = "Apache-2.0"
 homepage = "https://noglobe.io"
 keywords = ["noglobe", "s3", "object-storage", "self-hosted", "minio-alternative"]
@@ -11,16 +11,24 @@ categories = ["api-bindings", "asynchronous"]
 repository = "https://github.com/noglobeio/noglobe-rust"
 readme = "README.md"
 documentation = "https://docs.rs/noglobe-client"
+include = ["/src", "/tests", "/README.md", "/LICENSE"]
+
+[lib]
+name = "noglobe"
 
 [dependencies]
-hmac = "0.12"
-reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
+bytes = "1"
+hmac = "0.13"
+http-body = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha1 = "0.10"
+sha2 = "0.11"
 thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "rt", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 
 [workspace]
