@@ -1,0 +1,27 @@
+# A release such as v0.4.1 goes to crates.io. There is no secret:
+# the registry trusts this workflow of this repository (Trusted Publishing).
+name: Publish
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: The tag must match the version
+        if: github.event_name == 'release'
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      - run: cargo publish --dry-run
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

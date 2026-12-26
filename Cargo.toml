@@ -9,7 +9,8 @@ homepage = "https://noglobe.io"
 keywords = ["noglobe", "s3", "object-storage", "self-hosted", "minio-alternative"]
 categories = ["api-bindings", "asynchronous"]
 repository = "https://github.com/noglobeio/noglobe-rust"
-publish = false
+readme = "README.md"
+documentation = "https://docs.rs/noglobe-client"
 
 [dependencies]
 hmac = "0.12"
