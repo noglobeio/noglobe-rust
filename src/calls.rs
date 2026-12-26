@@ -6,33 +6,7 @@ use std::collections::BTreeMap;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use crate::{Client, Error, path};
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Session {
-    /// One of ok, mfa_required, mfa_enrollment_required
-    pub status: String,
-    pub user: String,
-    pub csrf_token: String,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SessionInfo {
-    pub user: String,
-    pub is_root: bool,
-    /// Actions on users and the deployment, such as iam:CreateUser, that work on at least one resource. Empty until the second factor is done
-    pub permissions: Vec<String>,
-    /// One of ok, mfa_required, mfa_enrollment_required
-    pub status: String,
-    pub mfa_enrolled: bool,
-    pub has_password: bool,
-    pub csrf_token: String,
-    /// Unix seconds
-    pub expires_at_unix: i64,
-    pub idle_timeout_secs: i64,
-}
+use crate::{Admin, Error, path};
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -50,7 +24,7 @@ pub struct AccessKey {
 }
 
 /// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NewAccessKey {
     pub access_key_id: String,
     pub owner: String,
@@ -64,6 +38,21 @@ pub struct NewAccessKey {
     pub description: String,
     /// Returned only here
     pub secret_key: String,
+}
+
+impl std::fmt::Debug for NewAccessKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewAccessKey")
+            .field("access_key_id", &self.access_key_id)
+            .field("owner", &self.owner)
+            .field("status", &self.status)
+            .field("created_at", &self.created_at)
+            .field("expires_at", &self.expires_at)
+            .field("service_account", &self.service_account)
+            .field("description", &self.description)
+            .field("secret_key", &"***")
+            .finish()
+    }
 }
 
 /// Part of an answer or a request.
@@ -306,7 +295,7 @@ pub struct ObjectVersionRetention {
 }
 
 /// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Provider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -330,6 +319,26 @@ pub struct Provider {
     /// Only when changing a provider
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove_client_secret: Option<bool>,
+}
+
+impl std::fmt::Debug for Provider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provider")
+            .field("id", &self.id)
+            .field("display_name", &self.display_name)
+            .field("enabled", &self.enabled)
+            .field("issuer", &self.issuer)
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"***")
+            .field("scopes", &self.scopes)
+            .field("username_claim", &self.username_claim)
+            .field("groups_claim", &self.groups_claim)
+            .field("group_mappings", &self.group_mappings)
+            .field("default_groups", &self.default_groups)
+            .field("create_users", &self.create_users)
+            .field("remove_client_secret", &self.remove_client_secret)
+            .finish()
+    }
 }
 
 /// Part of an answer or a request.
@@ -417,21 +426,6 @@ pub struct ClusterRebalance {
     /// Why it does not go on at the moment
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<String>,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct StartMfaEnrollmentResult {
-    pub secret: String,
-    pub otpauth_uri: String,
-    pub enrollment_token: String,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct FinishMfaEnrollmentResult {
-    pub status: String,
-    pub recovery_codes: Vec<String>,
 }
 
 /// Part of an answer or a request.
@@ -537,39 +531,15 @@ pub struct GetSharingResultPublic {
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SetPublicResult {
+pub struct SetPublicAccessResult {
     pub address: String,
 }
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct PutObjectResult {
-    pub etag: String,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct BeginUploadResult {
-    pub id: String,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct UploadPartResult {
-    pub etag: String,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CompleteUploadPart {
-    pub part: i64,
-    pub etag: String,
-}
-
-/// Part of an answer or a request.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CompleteUploadResult {
-    pub etag: String,
+pub struct DeleteObjectsResult {
+    pub deleted: i64,
+    pub more: bool,
 }
 
 /// Part of an answer or a request.
@@ -580,7 +550,7 @@ pub struct ListUsersResult {
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ListUserKeysResult {
+pub struct ListUserAccessKeysResult {
     pub access_keys: Vec<AccessKey>,
 }
 
@@ -592,7 +562,7 @@ pub struct ListGroupsResult {
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CheckPolicyResult {
+pub struct ValidatePolicyResult {
     pub valid: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -602,7 +572,7 @@ pub struct CheckPolicyResult {
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SimulateResult {
+pub struct SimulatePolicyResult {
     pub allowed: bool,
     pub reason: String,
     pub matched: Vec<serde_json::Value>,
@@ -610,32 +580,11 @@ pub struct SimulateResult {
 
 /// Part of an answer or a request.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ListAllKeysResult {
+pub struct ListAccessKeysResult {
     pub keys: Vec<AccessKey>,
 }
 
-/// Arguments of [`Client::start_mfa_enrollment`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct StartMfaEnrollmentRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub current_password: Option<String>,
-}
-
-/// Arguments of [`Client::finish_mfa_enrollment`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct FinishMfaEnrollmentRequest {
-    pub enrollment_token: String,
-    pub code: String,
-}
-
-/// Arguments of [`Client::change_password`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ChangePasswordRequest {
-    pub current_password: String,
-    pub new_password: String,
-}
-
-/// Arguments of [`Client::create_bucket`].
+/// Arguments of [`Admin::create_bucket`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CreateBucketRequest {
     pub name: String,
@@ -647,70 +596,70 @@ pub struct CreateBucketRequest {
     pub encryption: Option<bool>,
 }
 
-/// Arguments of [`Client::put_bucket_policy`].
+/// Arguments of [`Admin::set_bucket_policy`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutBucketPolicyRequest {
+pub struct SetBucketPolicyRequest {
     /// The JSON policy document as a string
     pub document: String,
 }
 
-/// Arguments of [`Client::set_bucket_versioning`].
+/// Arguments of [`Admin::set_bucket_versioning`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SetBucketVersioningRequest {
     pub enabled: bool,
 }
 
-/// Arguments of [`Client::set_bucket_encryption`].
+/// Arguments of [`Admin::set_bucket_encryption`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SetBucketEncryptionRequest {
     pub enabled: bool,
 }
 
-/// Arguments of [`Client::set_bucket_object_lock`].
+/// Arguments of [`Admin::set_bucket_object_lock`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SetBucketObjectLockRequest {
     pub default: SetBucketObjectLockDefault,
 }
 
-/// Arguments of [`Client::put_bucket_lifecycle`].
+/// Arguments of [`Admin::set_bucket_lifecycle`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutBucketLifecycleRequest {
+pub struct SetBucketLifecycleRequest {
     pub rules: Vec<LifecycleRule>,
 }
 
-/// Arguments of [`Client::put_bucket_tags`].
+/// Arguments of [`Admin::set_bucket_tags`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutBucketTagsRequest {
+pub struct SetBucketTagsRequest {
     pub tags: BTreeMap<String, String>,
 }
 
-/// Arguments of [`Client::put_bucket_cors`].
+/// Arguments of [`Admin::set_bucket_cors`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutBucketCorsRequest {
+pub struct SetBucketCorsRequest {
     pub rules: Vec<CorsRule>,
 }
 
-/// Arguments of [`Client::put_bucket_notifications`].
+/// Arguments of [`Admin::set_bucket_notifications`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutBucketNotificationsRequest {
+pub struct SetBucketNotificationsRequest {
     pub rules: Vec<NotificationRule>,
 }
 
-/// Arguments of [`Client::put_bucket_replication`].
+/// Arguments of [`Admin::set_bucket_replication`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutBucketReplicationRequest {
+pub struct SetBucketReplicationRequest {
     pub rules: Vec<ReplicationRule>,
 }
 
-/// Arguments of [`Client::sync_bucket_replication`].
+/// Arguments of [`Admin::sync_bucket_replication`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SyncBucketReplicationRequest {
     /// Id of the rule
     pub id: String,
 }
 
-/// Arguments of [`Client::create_target`].
-#[derive(Debug, Clone, Default, Serialize)]
+/// Arguments of [`Admin::create_target`].
+#[derive(Clone, Default, Serialize)]
 pub struct CreateTargetRequest {
     pub name: String,
     pub kind: String,
@@ -726,9 +675,23 @@ pub struct CreateTargetRequest {
     pub ca: Option<String>,
 }
 
-/// Arguments of [`Client::put_target`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct PutTargetRequest {
+impl std::fmt::Debug for CreateTargetRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateTargetRequest")
+            .field("name", &self.name)
+            .field("kind", &self.kind)
+            .field("url", &self.url)
+            .field("region", &self.region)
+            .field("access_key", &self.access_key)
+            .field("secret", &"***")
+            .field("ca", &self.ca)
+            .finish()
+    }
+}
+
+/// Arguments of [`Admin::update_target`].
+#[derive(Clone, Default, Serialize)]
+pub struct UpdateTargetRequest {
     pub kind: String,
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -742,22 +705,35 @@ pub struct PutTargetRequest {
     pub ca: Option<String>,
 }
 
-/// Arguments of [`Client::put_object_tags`].
+impl std::fmt::Debug for UpdateTargetRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateTargetRequest")
+            .field("kind", &self.kind)
+            .field("url", &self.url)
+            .field("region", &self.region)
+            .field("access_key", &self.access_key)
+            .field("secret", &"***")
+            .field("ca", &self.ca)
+            .finish()
+    }
+}
+
+/// Arguments of [`Admin::set_object_tags`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutObjectTagsRequest {
+pub struct SetObjectTagsRequest {
     #[serde(skip)]
     pub key: String,
     pub tags: BTreeMap<String, String>,
 }
 
-/// Arguments of [`Client::list_object_versions`].
+/// Arguments of [`Admin::list_object_versions`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ListObjectVersionsRequest {
     #[serde(skip)]
     pub key: String,
 }
 
-/// Arguments of [`Client::change_object_version`].
+/// Arguments of [`Admin::change_object_version`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChangeObjectVersionRequest {
     pub key: String,
@@ -765,7 +741,7 @@ pub struct ChangeObjectVersionRequest {
     pub action: String,
 }
 
-/// Arguments of [`Client::list_deleted_objects`].
+/// Arguments of [`Admin::list_deleted_objects`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ListDeletedObjectsRequest {
     #[serde(skip)]
@@ -774,98 +750,55 @@ pub struct ListDeletedObjectsRequest {
     pub after: Option<String>,
 }
 
-/// Arguments of [`Client::undelete_object`].
+/// Arguments of [`Admin::restore_deleted_object`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct UndeleteObjectRequest {
+pub struct RestoreDeletedObjectRequest {
     pub key: String,
     /// Id of the delete marker
     pub id: String,
 }
 
-/// Arguments of [`Client::list_objects`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ListObjectsRequest {
-    #[serde(skip)]
-    pub prefix: Option<String>,
-    #[serde(skip)]
-    pub after: Option<String>,
-}
-
-/// Arguments of [`Client::get_sharing`].
+/// Arguments of [`Admin::get_sharing`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct GetSharingRequest {
     #[serde(skip)]
     pub key: Option<String>,
 }
 
-/// Arguments of [`Client::set_public`].
+/// Arguments of [`Admin::set_public_access`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct SetPublicRequest {
+pub struct SetPublicAccessRequest {
     /// Object key, folder with a / at the end, or empty for the bucket
     pub path: String,
     pub public: bool,
 }
 
-/// Arguments of [`Client::create_link`].
+/// Arguments of [`Admin::create_share_link`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct CreateLinkRequest {
+pub struct CreateShareLinkRequest {
     pub key: String,
     pub seconds: i64,
     pub download: bool,
 }
 
-/// Arguments of [`Client::end_link`].
+/// Arguments of [`Admin::delete_share_link`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct EndLinkRequest {
+pub struct DeleteShareLinkRequest {
     #[serde(skip)]
     pub id: String,
 }
 
-/// Arguments of [`Client::get_object_details`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct GetObjectDetailsRequest {
-    #[serde(skip)]
-    pub key: String,
-}
-
-/// Arguments of [`Client::put_object`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct PutObjectRequest {
-    #[serde(skip)]
-    pub key: String,
-    #[serde(skip)]
-    pub overwrite: Option<bool>,
-}
-
-/// Arguments of [`Client::get_object`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct GetObjectRequest {
-    #[serde(skip)]
-    pub key: String,
-    #[serde(skip)]
-    pub version: Option<String>,
-}
-
-/// Arguments of [`Client::delete_objects`].
+/// Arguments of [`Admin::delete_objects`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DeleteObjectsRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<String>>,
+    /// Folder, ending in /
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
 }
 
-/// Arguments of [`Client::begin_upload`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct BeginUploadRequest {
-    pub key: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub content_type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overwrite: Option<bool>,
-}
-
-/// Arguments of [`Client::abort_upload`].
+/// Arguments of [`Admin::abort_upload`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AbortUploadRequest {
     #[serde(skip)]
@@ -874,29 +807,8 @@ pub struct AbortUploadRequest {
     pub id: String,
 }
 
-/// Arguments of [`Client::upload_part`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct UploadPartRequest {
-    #[serde(skip)]
-    pub key: String,
-    #[serde(skip)]
-    pub id: String,
-    #[serde(skip)]
-    pub part: i64,
-}
-
-/// Arguments of [`Client::complete_upload`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct CompleteUploadRequest {
-    pub key: String,
-    pub id: String,
-    pub parts: Vec<CompleteUploadPart>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overwrite: Option<bool>,
-}
-
-/// Arguments of [`Client::create_user`].
-#[derive(Debug, Clone, Default, Serialize)]
+/// Arguments of [`Admin::create_user`].
+#[derive(Clone, Default, Serialize)]
 pub struct CreateUserRequest {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -907,27 +819,46 @@ pub struct CreateUserRequest {
     pub groups: Option<Vec<String>>,
 }
 
-/// Arguments of [`Client::set_user_status`].
+impl std::fmt::Debug for CreateUserRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateUserRequest")
+            .field("name", &self.name)
+            .field("password", &"***")
+            .field("policies", &self.policies)
+            .field("groups", &self.groups)
+            .finish()
+    }
+}
+
+/// Arguments of [`Admin::set_user_status`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SetUserStatusRequest {
     pub status: String,
 }
 
-/// Arguments of [`Client::set_user_password`].
-#[derive(Debug, Clone, Default, Serialize)]
+/// Arguments of [`Admin::set_user_password`].
+#[derive(Clone, Default, Serialize)]
 pub struct SetUserPasswordRequest {
     pub password: String,
 }
 
-/// Arguments of [`Client::attach_user_policy`].
+impl std::fmt::Debug for SetUserPasswordRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SetUserPasswordRequest")
+            .field("password", &"***")
+            .finish()
+    }
+}
+
+/// Arguments of [`Admin::attach_user_policy`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AttachUserPolicyRequest {
     pub policy: String,
 }
 
-/// Arguments of [`Client::create_key`].
+/// Arguments of [`Admin::create_access_key`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct CreateKeyRequest {
+pub struct CreateAccessKeyRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -936,48 +867,48 @@ pub struct CreateKeyRequest {
     pub policy: Option<String>,
 }
 
-/// Arguments of [`Client::set_key_status`].
+/// Arguments of [`Admin::set_access_key_status`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct SetKeyStatusRequest {
+pub struct SetAccessKeyStatusRequest {
     pub status: String,
 }
 
-/// Arguments of [`Client::create_group`].
+/// Arguments of [`Admin::create_group`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CreateGroupRequest {
     pub name: String,
 }
 
-/// Arguments of [`Client::add_group_member`].
+/// Arguments of [`Admin::add_group_member`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AddGroupMemberRequest {
     pub user: String,
 }
 
-/// Arguments of [`Client::attach_group_policy`].
+/// Arguments of [`Admin::attach_group_policy`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AttachGroupPolicyRequest {
     pub policy: String,
 }
 
-/// Arguments of [`Client::put_policy`].
+/// Arguments of [`Admin::set_policy`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct PutPolicyRequest {
+pub struct SetPolicyRequest {
     pub name: String,
     /// The JSON policy document as a string
     pub document: String,
 }
 
-/// Arguments of [`Client::check_policy`].
+/// Arguments of [`Admin::validate_policy`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct CheckPolicyRequest {
+pub struct ValidatePolicyRequest {
     /// The JSON policy document as a string
     pub document: String,
 }
 
-/// Arguments of [`Client::simulate`].
+/// Arguments of [`Admin::simulate_policy`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct SimulateRequest {
+pub struct SimulatePolicyRequest {
     pub user: String,
     pub action: String,
     pub resource: String,
@@ -985,8 +916,8 @@ pub struct SimulateRequest {
     pub context: Option<BTreeMap<String, Vec<String>>>,
 }
 
-/// Arguments of [`Client::create_identity_provider`].
-#[derive(Debug, Clone, Default, Serialize)]
+/// Arguments of [`Admin::create_identity_provider`].
+#[derive(Clone, Default, Serialize)]
 pub struct CreateIdentityProviderRequest {
     pub display_name: String,
     pub enabled: bool,
@@ -1012,9 +943,29 @@ pub struct CreateIdentityProviderRequest {
     pub remove_client_secret: Option<bool>,
 }
 
-/// Arguments of [`Client::put_identity_provider`].
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct PutIdentityProviderRequest {
+impl std::fmt::Debug for CreateIdentityProviderRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateIdentityProviderRequest")
+            .field("display_name", &self.display_name)
+            .field("enabled", &self.enabled)
+            .field("issuer", &self.issuer)
+            .field("client_id", &self.client_id)
+            .field("scopes", &self.scopes)
+            .field("username_claim", &self.username_claim)
+            .field("create_users", &self.create_users)
+            .field("id", &self.id)
+            .field("client_secret", &"***")
+            .field("groups_claim", &self.groups_claim)
+            .field("group_mappings", &self.group_mappings)
+            .field("default_groups", &self.default_groups)
+            .field("remove_client_secret", &self.remove_client_secret)
+            .finish()
+    }
+}
+
+/// Arguments of [`Admin::update_identity_provider`].
+#[derive(Clone, Default, Serialize)]
+pub struct UpdateIdentityProviderRequest {
     pub display_name: String,
     pub enabled: bool,
     pub issuer: String,
@@ -1039,50 +990,45 @@ pub struct PutIdentityProviderRequest {
     pub remove_client_secret: Option<bool>,
 }
 
-/// Arguments of [`Client::test_identity_provider`].
+impl std::fmt::Debug for UpdateIdentityProviderRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateIdentityProviderRequest")
+            .field("display_name", &self.display_name)
+            .field("enabled", &self.enabled)
+            .field("issuer", &self.issuer)
+            .field("client_id", &self.client_id)
+            .field("scopes", &self.scopes)
+            .field("username_claim", &self.username_claim)
+            .field("create_users", &self.create_users)
+            .field("id", &self.id)
+            .field("client_secret", &"***")
+            .field("groups_claim", &self.groups_claim)
+            .field("group_mappings", &self.group_mappings)
+            .field("default_groups", &self.default_groups)
+            .field("remove_client_secret", &self.remove_client_secret)
+            .finish()
+    }
+}
+
+/// Arguments of [`Admin::test_identity_provider`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TestIdentityProviderRequest {
     pub issuer: String,
 }
 
-/// Arguments of [`Client::declare_disk_lost`].
+/// Arguments of [`Admin::declare_disk_lost`].
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DeclareDiskLostRequest {
     pub disk_id: String,
 }
 
-/// Arguments of [`Client::rebalance`].
+/// Arguments of [`Admin::set_rebalancing`].
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct RebalanceRequest {
+pub struct SetRebalancingRequest {
     pub running: bool,
 }
 
-impl Client {
-    /// Begin two-factor enrollment.
-    pub async fn start_mfa_enrollment(&self, req: &StartMfaEnrollmentRequest) -> Result<StartMfaEnrollmentResult, Error> {
-        self.call(Method::POST, "/auth/mfa/enroll/start", &[], Some(req)).await
-    }
-
-    /// Confirm two-factor enrollment.
-    pub async fn finish_mfa_enrollment(&self, req: &FinishMfaEnrollmentRequest) -> Result<FinishMfaEnrollmentResult, Error> {
-        self.call(Method::POST, "/auth/mfa/enroll/finish", &[], Some(req)).await
-    }
-
-    /// Who is signed in, and what they may administer.
-    pub async fn get_session(&self) -> Result<SessionInfo, Error> {
-        self.call(Method::GET, "/auth/session", &[], None::<&()>).await
-    }
-
-    /// Change your password.
-    pub async fn change_password(&self, req: &ChangePasswordRequest) -> Result<(), Error> {
-        self.call_empty(Method::POST, "/auth/password", &[], Some(req)).await
-    }
-
-    /// Providers offered on the sign-in page.
-    pub async fn list_sign_in_providers(&self) -> Result<serde_json::Value, Error> {
-        self.call(Method::GET, "/auth/providers", &[], None::<&()>).await
-    }
-
+impl Admin {
     /// List buckets.
     pub async fn list_buckets(&self) -> Result<ListBucketsResult, Error> {
         self.call(Method::GET, "/buckets", &[], None::<&()>).await
@@ -1109,7 +1055,7 @@ impl Client {
     }
 
     /// Replace the bucket policy.
-    pub async fn put_bucket_policy(&self, bucket: &str, req: &PutBucketPolicyRequest) -> Result<(), Error> {
+    pub async fn set_bucket_policy(&self, bucket: &str, req: &SetBucketPolicyRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/policy", &[bucket]), &[], Some(req)).await
     }
 
@@ -1139,17 +1085,17 @@ impl Client {
     }
 
     /// Replace the lifecycle rules; an empty list removes them.
-    pub async fn put_bucket_lifecycle(&self, bucket: &str, req: &PutBucketLifecycleRequest) -> Result<(), Error> {
+    pub async fn set_bucket_lifecycle(&self, bucket: &str, req: &SetBucketLifecycleRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/lifecycle", &[bucket]), &[], Some(req)).await
     }
 
     /// Replace the tags of a bucket.
-    pub async fn put_bucket_tags(&self, bucket: &str, req: &PutBucketTagsRequest) -> Result<(), Error> {
+    pub async fn set_bucket_tags(&self, bucket: &str, req: &SetBucketTagsRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/tags", &[bucket]), &[], Some(req)).await
     }
 
     /// Replace the rules for web pages of other origins; an empty list removes them.
-    pub async fn put_bucket_cors(&self, bucket: &str, req: &PutBucketCorsRequest) -> Result<(), Error> {
+    pub async fn set_bucket_cors(&self, bucket: &str, req: &SetBucketCorsRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/cors", &[bucket]), &[], Some(req)).await
     }
 
@@ -1159,7 +1105,7 @@ impl Client {
     }
 
     /// Replace the notification rules; the field queue is ignored.
-    pub async fn put_bucket_notifications(&self, bucket: &str, req: &PutBucketNotificationsRequest) -> Result<(), Error> {
+    pub async fn set_bucket_notifications(&self, bucket: &str, req: &SetBucketNotificationsRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/notifications", &[bucket]), &[], Some(req)).await
     }
 
@@ -1169,7 +1115,7 @@ impl Client {
     }
 
     /// Replace the replication rules; the field queue is ignored.
-    pub async fn put_bucket_replication(&self, bucket: &str, req: &PutBucketReplicationRequest) -> Result<(), Error> {
+    pub async fn set_bucket_replication(&self, bucket: &str, req: &SetBucketReplicationRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/replication", &[bucket]), &[], Some(req)).await
     }
 
@@ -1189,7 +1135,7 @@ impl Client {
     }
 
     /// Change a target.
-    pub async fn put_target(&self, target: &str, req: &PutTargetRequest) -> Result<(), Error> {
+    pub async fn update_target(&self, target: &str, req: &UpdateTargetRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/admin/targets/{name}", &[target]), &[], Some(req)).await
     }
 
@@ -1204,7 +1150,7 @@ impl Client {
     }
 
     /// Replace the tags of an object.
-    pub async fn put_object_tags(&self, bucket: &str, req: &PutObjectTagsRequest) -> Result<(), Error> {
+    pub async fn set_object_tags(&self, bucket: &str, req: &SetObjectTagsRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/buckets/{bucket}/object/tags", &[bucket]), &[("key", Some(req.key.to_string()))], Some(req)).await
     }
 
@@ -1224,13 +1170,8 @@ impl Client {
     }
 
     /// Bring a deleted object back.
-    pub async fn undelete_object(&self, bucket: &str, req: &UndeleteObjectRequest) -> Result<(), Error> {
+    pub async fn restore_deleted_object(&self, bucket: &str, req: &RestoreDeletedObjectRequest) -> Result<(), Error> {
         self.call_empty(Method::POST, &path("/buckets/{bucket}/undelete", &[bucket]), &[], Some(req)).await
-    }
-
-    /// List one folder level.
-    pub async fn list_objects(&self, bucket: &str, req: &ListObjectsRequest) -> Result<serde_json::Value, Error> {
-        self.call(Method::GET, &path("/buckets/{bucket}/objects", &[bucket]), &[("prefix", req.prefix.as_ref().map(ToString::to_string)), ("after", req.after.as_ref().map(ToString::to_string))], None::<&()>).await
     }
 
     /// What people without an account can read.
@@ -1239,63 +1180,33 @@ impl Client {
     }
 
     /// Make an object, a folder or the bucket public or private.
-    pub async fn set_public(&self, bucket: &str, req: &SetPublicRequest) -> Result<SetPublicResult, Error> {
+    pub async fn set_public_access(&self, bucket: &str, req: &SetPublicAccessRequest) -> Result<SetPublicAccessResult, Error> {
         self.call(Method::PUT, &path("/buckets/{bucket}/sharing/public", &[bucket]), &[], Some(req)).await
     }
 
     /// Create a link to an object.
-    pub async fn create_link(&self, bucket: &str, req: &CreateLinkRequest) -> Result<Link, Error> {
+    pub async fn create_share_link(&self, bucket: &str, req: &CreateShareLinkRequest) -> Result<Link, Error> {
         self.call(Method::POST, &path("/buckets/{bucket}/sharing/links", &[bucket]), &[], Some(req)).await
     }
 
     /// End a link.
-    pub async fn end_link(&self, bucket: &str, req: &EndLinkRequest) -> Result<(), Error> {
+    pub async fn delete_share_link(&self, bucket: &str, req: &DeleteShareLinkRequest) -> Result<(), Error> {
         self.call_empty(Method::DELETE, &path("/buckets/{bucket}/sharing/links", &[bucket]), &[("id", Some(req.id.to_string()))], None::<&()>).await
     }
 
-    /// Details of an object.
-    pub async fn get_object_details(&self, bucket: &str, req: &GetObjectDetailsRequest) -> Result<serde_json::Value, Error> {
-        self.call(Method::GET, &path("/buckets/{bucket}/object", &[bucket]), &[("key", Some(req.key.to_string()))], None::<&()>).await
-    }
-
-    /// Upload an object (the body is its content).
-    pub async fn put_object(&self, bucket: &str, req: &PutObjectRequest, data: impl Into<reqwest::Body>) -> Result<PutObjectResult, Error> {
-        self.upload(Method::PUT, &path("/buckets/{bucket}/object", &[bucket]), &[("key", Some(req.key.to_string())), ("overwrite", req.overwrite.as_ref().map(ToString::to_string))], data.into()).await
-    }
-
-    /// Download an object.
-    pub async fn get_object(&self, bucket: &str, req: &GetObjectRequest) -> Result<reqwest::Response, Error> {
-        self.stream(Method::GET, &path("/buckets/{bucket}/download", &[bucket]), &[("key", Some(req.key.to_string())), ("version", req.version.as_ref().map(ToString::to_string))]).await
-    }
-
-    /// Delete keys or a whole prefix, up to 500 objects per call.
-    pub async fn delete_objects(&self, bucket: &str, req: &DeleteObjectsRequest) -> Result<(), Error> {
-        self.call_empty(Method::POST, &path("/buckets/{bucket}/delete", &[bucket]), &[], Some(req)).await
+    /// Delete up to 1000 keys, or a folder: repeat it while more is true.
+    pub async fn delete_objects(&self, bucket: &str, req: &DeleteObjectsRequest) -> Result<DeleteObjectsResult, Error> {
+        self.call(Method::POST, &path("/buckets/{bucket}/delete", &[bucket]), &[], Some(req)).await
     }
 
     /// Unfinished multipart uploads.
-    pub async fn list_uploads(&self, bucket: &str) -> Result<serde_json::Value, Error> {
+    pub async fn list_unfinished_uploads(&self, bucket: &str) -> Result<serde_json::Value, Error> {
         self.call(Method::GET, &path("/buckets/{bucket}/uploads", &[bucket]), &[], None::<&()>).await
-    }
-
-    /// Begin to upload a large object in parts.
-    pub async fn begin_upload(&self, bucket: &str, req: &BeginUploadRequest) -> Result<BeginUploadResult, Error> {
-        self.call(Method::POST, &path("/buckets/{bucket}/uploads", &[bucket]), &[], Some(req)).await
     }
 
     /// Abort a multipart upload.
     pub async fn abort_upload(&self, bucket: &str, req: &AbortUploadRequest) -> Result<(), Error> {
         self.call_empty(Method::DELETE, &path("/buckets/{bucket}/uploads", &[bucket]), &[("key", Some(req.key.to_string())), ("id", Some(req.id.to_string()))], None::<&()>).await
-    }
-
-    /// Upload one part (the body is its content): 5 MiB to 5 GiB, the last may be smaller.
-    pub async fn upload_part(&self, bucket: &str, req: &UploadPartRequest, data: impl Into<reqwest::Body>) -> Result<UploadPartResult, Error> {
-        self.upload(Method::PUT, &path("/buckets/{bucket}/uploads/part", &[bucket]), &[("key", Some(req.key.to_string())), ("id", Some(req.id.to_string())), ("part", Some(req.part.to_string()))], data.into()).await
-    }
-
-    /// Make an object of the parts.
-    pub async fn complete_upload(&self, bucket: &str, req: &CompleteUploadRequest) -> Result<CompleteUploadResult, Error> {
-        self.call(Method::POST, &path("/buckets/{bucket}/uploads/complete", &[bucket]), &[], Some(req)).await
     }
 
     /// List users.
@@ -1349,27 +1260,27 @@ impl Client {
     }
 
     /// End a session.
-    pub async fn end_session(&self, session_id: &str) -> Result<(), Error> {
+    pub async fn delete_session(&self, session_id: &str) -> Result<(), Error> {
         self.call_empty(Method::DELETE, &path("/iam/sessions/{id}", &[session_id]), &[], None::<&()>).await
     }
 
     /// List a user's access keys.
-    pub async fn list_user_keys(&self, user: &str) -> Result<ListUserKeysResult, Error> {
+    pub async fn list_user_access_keys(&self, user: &str) -> Result<ListUserAccessKeysResult, Error> {
         self.call(Method::GET, &path("/iam/users/{name}/keys", &[user]), &[], None::<&()>).await
     }
 
     /// Create an access key or service account.
-    pub async fn create_key(&self, user: &str, req: &CreateKeyRequest) -> Result<NewAccessKey, Error> {
+    pub async fn create_access_key(&self, user: &str, req: &CreateAccessKeyRequest) -> Result<NewAccessKey, Error> {
         self.call(Method::POST, &path("/iam/users/{name}/keys", &[user]), &[], Some(req)).await
     }
 
     /// Enable or disable a key.
-    pub async fn set_key_status(&self, key_id: &str, req: &SetKeyStatusRequest) -> Result<(), Error> {
+    pub async fn set_access_key_status(&self, key_id: &str, req: &SetAccessKeyStatusRequest) -> Result<(), Error> {
         self.call_empty(Method::POST, &path("/iam/keys/{id}/status", &[key_id]), &[], Some(req)).await
     }
 
     /// Delete a key.
-    pub async fn delete_key(&self, key_id: &str) -> Result<(), Error> {
+    pub async fn delete_access_key(&self, key_id: &str) -> Result<(), Error> {
         self.call_empty(Method::DELETE, &path("/iam/keys/{id}", &[key_id]), &[], None::<&()>).await
     }
 
@@ -1419,7 +1330,7 @@ impl Client {
     }
 
     /// Create or change a policy.
-    pub async fn put_policy(&self, req: &PutPolicyRequest) -> Result<(), Error> {
+    pub async fn set_policy(&self, req: &SetPolicyRequest) -> Result<(), Error> {
         self.call_empty(Method::POST, "/iam/policies", &[], Some(req)).await
     }
 
@@ -1434,7 +1345,7 @@ impl Client {
     }
 
     /// Check a document without saving.
-    pub async fn check_policy(&self, req: &CheckPolicyRequest) -> Result<CheckPolicyResult, Error> {
+    pub async fn validate_policy(&self, req: &ValidatePolicyRequest) -> Result<ValidatePolicyResult, Error> {
         self.call(Method::POST, "/iam/policy-check", &[], Some(req)).await
     }
 
@@ -1444,7 +1355,7 @@ impl Client {
     }
 
     /// Would this request be allowed?.
-    pub async fn simulate(&self, req: &SimulateRequest) -> Result<SimulateResult, Error> {
+    pub async fn simulate_policy(&self, req: &SimulatePolicyRequest) -> Result<SimulatePolicyResult, Error> {
         self.call(Method::POST, "/iam/simulate", &[], Some(req)).await
     }
 
@@ -1464,7 +1375,7 @@ impl Client {
     }
 
     /// Change a provider.
-    pub async fn put_identity_provider(&self, provider: &str, req: &PutIdentityProviderRequest) -> Result<(), Error> {
+    pub async fn update_identity_provider(&self, provider: &str, req: &UpdateIdentityProviderRequest) -> Result<(), Error> {
         self.call_empty(Method::PUT, &path("/iam/identity-providers/{id}", &[provider]), &[], Some(req)).await
     }
 
@@ -1484,12 +1395,12 @@ impl Client {
     }
 
     /// Every access key.
-    pub async fn list_all_keys(&self) -> Result<ListAllKeysResult, Error> {
+    pub async fn list_access_keys(&self) -> Result<ListAccessKeysResult, Error> {
         self.call(Method::GET, "/security/keys", &[], None::<&()>).await
     }
 
     /// Every open session.
-    pub async fn list_all_sessions(&self) -> Result<serde_json::Value, Error> {
+    pub async fn list_sessions(&self) -> Result<serde_json::Value, Error> {
         self.call(Method::GET, "/security/sessions", &[], None::<&()>).await
     }
 
@@ -1514,12 +1425,12 @@ impl Client {
     }
 
     /// Check all stored data now.
-    pub async fn check_disks(&self) -> Result<(), Error> {
+    pub async fn start_disk_check(&self) -> Result<(), Error> {
         self.call_empty(Method::POST, "/cluster/scrub", &[], None::<&()>).await
     }
 
     /// Start or stop moving data to disks and nodes that were added.
-    pub async fn rebalance(&self, req: &RebalanceRequest) -> Result<(), Error> {
+    pub async fn set_rebalancing(&self, req: &SetRebalancingRequest) -> Result<(), Error> {
         self.call_empty(Method::POST, "/cluster/rebalance", &[], Some(req)).await
     }
 }
