@@ -433,6 +433,31 @@ async fn buckets(server: &Server) -> Result<(), Error> {
         client.delete("rust-test", &file.key).await?;
     }
     admin.delete_bucket("rust-test").await?;
+
+    // Object lock, first without a default retention, then with one, then without.
+    let lock = CreateBucketRequest {
+        name: "rust-lock".into(),
+        versioning: Some(true),
+        ..Default::default()
+    };
+    admin.create_bucket(&lock).await?;
+    let day = SetBucketObjectLockDefault {
+        mode: "GOVERNANCE".into(),
+        period: 1,
+        years: false,
+    };
+    for default in [None, Some(day), None] {
+        let expected = json!(default);
+        let request = SetBucketObjectLockRequest { default };
+        admin.set_bucket_object_lock("rust-lock", &request).await?;
+        let bucket = admin.get_bucket("rust-lock").await?;
+        assert_eq!(
+            bucket["object_lock"],
+            json!({ "default": expected }),
+            "{bucket}"
+        );
+    }
+    admin.delete_bucket("rust-lock").await?;
     assert_eq!(refused(admin.get_bucket("rust-test").await).0, 404);
     Ok(())
 }
