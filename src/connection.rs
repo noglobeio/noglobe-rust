@@ -15,6 +15,7 @@ use tokio::time::{sleep, timeout_at};
 use crate::Error;
 use crate::payload::Payload;
 use crate::text::{hex, query_text};
+use serde_json::json;
 use crate::time::amz_date;
 
 const ALGORITHM: &str = "AWS4-HMAC-SHA256";
@@ -204,6 +205,58 @@ impl Connection {
     }
 
     /// Sends a request until it succeeds, is refused or has failed too often.
+    /// The signed fields of a browser POST upload form.
+    pub(crate) fn upload_policy(
+        &self,
+        bucket: &str,
+        key_prefix: &str,
+        max_bytes: Option<u64>,
+        lifetime: u64,
+        content_type: Option<&str>,
+        now: SystemTime,
+    ) -> Vec<(String, String)> {
+        let date = amz_date(now);
+        let credential = format!("{}/{}", self.access_key, self.scope(&date));
+        let a = amz_date(now + Duration::from_secs(lifetime));
+        let expiration = format!(
+            "{}-{}-{}T{}:{}:{}Z",
+            &a[0..4], &a[4..6], &a[6..8], &a[9..11], &a[11..13], &a[13..15]
+        );
+        let mut conditions = vec![
+            json!({ "bucket": bucket }),
+            json!(["starts-with", "$key", key_prefix]),
+        ];
+        if let Some(max) = max_bytes {
+            conditions.push(json!(["content-length-range", 0, max]));
+        }
+        if let Some(ct) = content_type {
+            conditions.push(json!({ "Content-Type": ct }));
+        }
+        let policy = base64(
+            json!({ "expiration": expiration, "conditions": conditions })
+                .to_string()
+                .as_bytes(),
+        );
+        let start = format!("AWS4{}", self.secret_key).into_bytes();
+        let key = self
+            .scope(&date)
+            .split('/')
+            .fold(start, |key, part| hmac(&key, part));
+        let signature = hex(&hmac(&key, &policy));
+        let mut fields = vec![
+            ("key".to_string(), format!("{key_prefix}${{filename}}")),
+            ("x-amz-algorithm".to_string(), ALGORITHM.to_string()),
+            ("x-amz-credential".to_string(), credential),
+            ("x-amz-date".to_string(), date),
+            ("policy".to_string(), policy),
+            ("x-amz-signature".to_string(), signature),
+        ];
+        if let Some(ct) = content_type {
+            fields.push(("Content-Type".to_string(), ct.to_string()));
+        }
+        fields
+    }
+
     pub async fn send(&self, mut request: Request) -> Result<Response, Error> {
         let query = query_text(&request.query);
         let url = self.url(&request.path, &query)?;
@@ -338,6 +391,21 @@ fn http_clients(
             .no_deflate()
     };
     Ok((http().read_timeout(silence).build()?, http().build()?))
+}
+
+fn base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b1 = chunk.get(1).copied().unwrap_or(0);
+        let b2 = chunk.get(2).copied().unwrap_or(0);
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+        out.push(TABLE[(n >> 18 & 63) as usize] as char);
+        out.push(TABLE[(n >> 12 & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[(n >> 6 & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+    }
+    out
 }
 
 fn hmac(key: &[u8], text: &str) -> Vec<u8> {
