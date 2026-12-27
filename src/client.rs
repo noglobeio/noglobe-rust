@@ -402,6 +402,45 @@ impl Client {
             .link(self.public(), &Method::GET, &path, lifetime, query, now))
     }
 
+    /// A signed HTML form for a browser to POST a file straight to `bucket`,
+    /// without the access key reaching the browser. Unlike
+    /// [`create_upload_link`](Self::create_upload_link) it carries a POST
+    /// policy that limits the key prefix, the size and the content type. It
+    /// does not ask the server.
+    pub fn create_upload_form(
+        &self,
+        bucket: &str,
+        options: &UploadFormOptions,
+    ) -> Result<UploadForm, Error> {
+        self.upload_form_at(bucket, options, SystemTime::now())
+    }
+
+    fn upload_form_at(
+        &self,
+        bucket: &str,
+        options: &UploadFormOptions,
+        now: SystemTime,
+    ) -> Result<UploadForm, Error> {
+        let path = bucket_path(bucket)?;
+        let lifetime = seconds(
+            options.expires_in.unwrap_or(Duration::from_secs(3600)),
+            1,
+            7 * DAY,
+        )?;
+        let fields = self.connection.upload_policy(
+            bucket,
+            &options.key_prefix,
+            options.max_bytes,
+            lifetime,
+            options.content_type.as_deref(),
+            now,
+        );
+        Ok(UploadForm {
+            url: format!("{}{}", self.public().address, path),
+            fields,
+        })
+    }
+
     /// A link that takes a `PUT` with the content, for example from a
     /// browser. It ends after 1 second to 7 days; until then every `PUT`
     /// replaces the file.
@@ -588,6 +627,29 @@ fn bucket_path(bucket: &str) -> Result<String, Error> {
         return Err(Error::argument("this is not a bucket name"));
     }
     Ok(format!("/{bucket}"))
+}
+
+/// Options for [`Client::create_upload_form`].
+#[derive(Debug, Default, Clone)]
+pub struct UploadFormOptions {
+    /// The allowed key prefix; the stored key is this followed by the uploaded
+    /// file's name in place of `${filename}`.
+    pub key_prefix: String,
+    /// The largest upload in bytes, if any.
+    pub max_bytes: Option<u64>,
+    /// How long the form is valid, 1 second to 7 days; one hour by default.
+    pub expires_in: Option<Duration>,
+    /// The required `Content-Type`, if any.
+    pub content_type: Option<String>,
+}
+
+/// A signed browser upload form; see [`Client::create_upload_form`].
+#[derive(Debug, Clone)]
+pub struct UploadForm {
+    /// The form action, for `<form method=post enctype=multipart/form-data>`.
+    pub url: String,
+    /// The hidden inputs; render `<input type=file name=file>` after them.
+    pub fields: Vec<(String, String)>,
 }
 
 fn object_path(bucket: &str, key: &str) -> Result<String, Error> {

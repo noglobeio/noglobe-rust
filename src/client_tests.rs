@@ -507,3 +507,33 @@ async fn a_stream_has_the_length_it_promises() {
         );
     }
 }
+
+
+#[test]
+fn upload_form_of_the_test_vector() {
+    let now = from_iso("2026-01-02T03:04:05Z").unwrap();
+    let options = UploadFormOptions {
+        key_prefix: "customer-42/".into(),
+        max_bytes: Some(1_048_576),
+        expires_in: Some(days(1)),
+        content_type: Some("image/png".into()),
+    };
+    let form = example().upload_form_at("uploads", &options, now).unwrap();
+    assert_eq!(form.url, "https://files.example.com/uploads");
+    let field = |name: &str| {
+        form.fields
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+            .unwrap_or("")
+    };
+    assert_eq!(field("key"), "customer-42/${filename}");
+    assert_eq!(field("x-amz-credential"), "AKIAIOSFODNN7EXAMPLE/20260102/us-east-1/s3/aws4_request");
+    assert_eq!(field("Content-Type"), "image/png");
+    assert_eq!(
+        field("x-amz-signature"),
+        "a4c4cce71f3f1612335bc5dd39c156923fc9587445ba6fc05892b0f7ec158265"
+    );
+    // The access key must never appear in the form.
+    assert!(!form.fields.iter().any(|(_, v)| v.contains(EXAMPLE_KEY)));
+}
