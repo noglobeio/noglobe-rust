@@ -42,7 +42,7 @@ mod time;
 pub use admin::Admin;
 pub(crate) use admin::path;
 pub use calls::*;
-pub use client::{Client, LinkOptions, List, ListedObject, ObjectInfo, UploadOptions, Uploaded};
+pub use client::{Client, LinkOptions, List, ListedObject, ObjectInfo, UploadForm, UploadFormOptions, UploadOptions, Uploaded};
 pub use error::Error;
 pub use reqwest::{Body, Method, Response};
 
